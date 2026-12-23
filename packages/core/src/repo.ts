@@ -99,6 +99,8 @@ export interface Repo {
   removeMember(memberId: Id): Promise<void>;
   sendInvites(coupleId: Id): Promise<InviteLink[]>;
   resendInvite(memberId: Id): Promise<InviteLink>;
+  /** manda los enlaces por correo y devuelve las direcciones que fallaron; null si no hay envío conectado (demo) */
+  emailInvites(names: string, links: InviteLink[]): Promise<string[] | null>;
   revokeMember(memberId: Id): Promise<void>;
 
   // ---- portal de la pareja ----
@@ -166,6 +168,9 @@ export abstract class DbRepo implements Repo {
   /** guarda lo que cambió entre `prev` y `next`; si falla, la operación se revierte */
   protected abstract commit(prev: Db, next: Db): Promise<void>;
   protected async afterCoupleDeleted(): Promise<void> {}
+  async emailInvites(_names: string, _links: InviteLink[]): Promise<string[] | null> {
+    return null;
+  }
 
   abstract getSession(): Promise<Session | null>;
   abstract getInvite(token: string): Promise<{ email: string; names: string } | null>;
