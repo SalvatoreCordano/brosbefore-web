@@ -106,6 +106,11 @@ export class R2Storage implements Storage {
     }
   }
 
+  /** manda las invitaciones por correo; devuelve las direcciones que fallaron */
+  async invite(names: string, invites: { email: string; token: string }[]): Promise<string[]> {
+    return (await this.send("POST", "/invite", JSON.stringify({ names, invites }))).failed;
+  }
+
   /** copia (o quita) la versión ligera de estas fotos en el bucket público, el que lee la web */
   async syncPublic(add: string[], remove: string[]) {
     const id = (k: string) => k.slice(2);

@@ -1,4 +1,4 @@
-# Worker de archivos (R2)
+# Worker de archivos (R2) y correo
 
 Sube y entrega los archivos de las parejas. Dos buckets de R2:
 
@@ -29,6 +29,19 @@ con la sesión de quien pide; el Worker no guarda ninguna regla propia ni creden
 7. **Conectar las apps:** en las variables de compilación de los Workers `brosbefore-web` y `brosbefore-admin` agregar
    `NEXT_PUBLIC_API_URL=https://api.brosbeforefilm.com` y `NEXT_PUBLIC_CDN_URL=https://cdn.brosbeforefilm.com`,
    y relanzar el build de los dos.
+
+## Correo de invitación (Resend)
+
+El admin manda las invitaciones por `POST /invite` (solo admin). Antes de activarlo:
+
+1. En [resend.com](https://resend.com) crear la cuenta, agregar el dominio `brosbeforefilm.com` y copiar en Cloudflare DNS
+   los registros que pide (SPF y DKIM; agregar también DMARC). Esperar a que aparezca *Verified*.
+2. Crear una API key con permiso solo de envío.
+3. En el Worker `brosbefore-api` → *Settings → Variables and Secrets* → agregar `RESEND_API_KEY` (tipo *Secret*).
+
+El remitente (`MAIL_FROM`) y la web a la que apunta el enlace (`WEB_URL`) están en `wrangler.jsonc`. Para que las respuestas
+al remitente lleguen a alguien, activar *Email Routing* para `hola@`. Sin la llave, el admin avisa y muestra el enlace para
+compartirlo a mano.
 
 Hasta el paso 7, subir archivos desde el admin avisa que falta conectar el Worker.
 

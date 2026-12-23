@@ -195,3 +195,27 @@ test("el enlace firmado sirve el archivo (con rangos) y falla si se altera o ven
   sinFirma.searchParams.delete("s");
   assert.equal((await get(sinFirma)).status, 403);
 });
+
+test("invitar: solo el admin, y el enlace apunta a la web aunque falle un destinatario", async () => {
+  const sent: any[] = [];
+  const supabase = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init: any) => {
+    if (!String(input).startsWith("https://api.resend.com/")) return supabase(input, init);
+    const mail = JSON.parse(init.body);
+    sent.push(mail);
+    return new Response("{}", { status: mail.to[0] === "falla@x.com" ? 422 : 200 });
+  }) as any;
+  const body = (invites: object[]) => JSON.stringify({ names: "Ana & Beto", invites });
+  const ok = body([{ email: "ana@x.com", token: ID }, { email: "falla@x.com", token: ID2 }]);
+
+  assert.equal((await call("POST", "/invite", "admin", ok)).status, 503); // sin RESEND_API_KEY
+  Object.assign(env, { RESEND_API_KEY: "re_test", WEB_URL: "https://web.test", MAIL_FROM: "bb <hola@x.com>" });
+  assert.equal((await call("POST", "/invite", "pareja", ok)).status, 403);
+  assert.equal((await call("POST", "/invite", "admin", body([{ email: "a@x.com,b@x.com", token: ID }]))).status, 400);
+  assert.equal((await call("POST", "/invite", "admin", body([{ email: "a@x.com", token: "x" }]))).status, 400);
+  assert.equal(sent.length, 0);
+
+  const res = (await (await call("POST", "/invite", "admin", ok)).json()) as any;
+  assert.deepEqual(res.failed, ["falla@x.com"]);
+  assert.match(sent[0].text, new RegExp(`https://web\\.test/portal/registro\\?token=${ID}`));
+});
