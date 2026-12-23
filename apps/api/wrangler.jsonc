@@ -13,7 +13,10 @@
     "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zY2lidGlzanpmZmxuamh3aHdpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1Mjg4MTMsImV4cCI6MjEwODEwNDgxM30.OFzCVHA4Bz-fSkQ3y8S4kfQRUWdYqpFueUB4lY2-6mo",
     "ALLOWED_ORIGINS": "https://brosbeforefilm.com,https://admin.brosbeforefilm.com,http://localhost:3003,http://localhost:3004",
     // tope de bytes guardados: 20 GB (pasados los 10 GB gratis de R2 cobra ~US$0.015 por GB al mes)
-    "CAP_BYTES": "20000000000"
+    "CAP_BYTES": "20000000000",
+    // invitaciones: a dónde apunta el enlace y quién firma el correo (dominio verificado en Resend)
+    "WEB_URL": "https://brosbeforefilm.com",
+    "MAIL_FROM": "brosbefore <hola@brosbeforefilm.com>"
   }
-  // Secreto (no va aquí): SIGNING_SECRET — se carga en el panel de Cloudflare, ver README.
+  // Secretos (no van aquí): SIGNING_SECRET y RESEND_API_KEY — se cargan en el panel de Cloudflare, ver README.
 }

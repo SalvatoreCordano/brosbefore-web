@@ -22,14 +22,32 @@ export function StepAcceso({ db, couple, flash }: StepProps) {
   const pres = db.presentations.find((p) => p.coupleId === couple.id);
   const [drafts, setDrafts] = useState<string[]>(members.length ? [] : [""]);
   const [links, setLinks] = useState<InviteLink[]>([]);
+  const [mail, setMail] = useState(""); // resultado del envío por correo
+  const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const toInvite = members.filter((m) => m.status === "saved" || m.status === "expired").length;
 
   const send = async () => {
     if (!pres?.publishedAt && !confirm("La presentación todavía no se publicó: la pareja entraría y vería “Su historia se está preparando”. ¿Enviar igual?")) return;
-    const sent = await repo.sendInvites(couple.id);
-    setLinks(sent);
-    flash(`${sent.length} invitaciones enviadas`);
+    await deliver(() => repo.sendInvites(couple.id));
+  };
+
+  // shortcut: si el correo falla el estado queda en "invitada"; se recupera con "Reenviar" o copiando el enlace
+  const deliver = async (create: () => Promise<InviteLink[]>) => {
+    setSending(true);
+    setMail("");
+    try {
+      const sent = await create();
+      setLinks(sent);
+      const failed = await repo.emailInvites(couple.names, sent);
+      if (failed === null) setMail("No se envió ningún correo: el envío no está conectado. Comparte el enlace a mano.");
+      else if (failed.length) setMail(`No se pudo enviar a ${failed.join(", ")}. Comparte el enlace a mano o usa “Reenviar”.`);
+      else flash(sent.length === 1 ? "Invitación enviada" : `${sent.length} invitaciones enviadas`);
+    } catch (e) {
+      setMail(`No se pudo enviar: ${e instanceof Error ? e.message : "error desconocido"}`);
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -40,7 +58,7 @@ export function StepAcceso({ db, couple, flash }: StepProps) {
       >
         <ul className="members">
           {members.map((m) => (
-            <MemberRow key={m.id} member={m} coupleId={couple.id} flash={flash} onLink={(l) => setLinks([l])} />
+            <MemberRow key={m.id} member={m} coupleId={couple.id} flash={flash} onResend={() => deliver(async () => [await repo.resendInvite(m.id)])} />
           ))}
           {drafts.map((d, i) => (
             <DraftRow
@@ -59,17 +77,24 @@ export function StepAcceso({ db, couple, flash }: StepProps) {
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setDrafts((x) => [...x, ""])}>
             + Agregar correo
           </button>
-          <button type="button" className="btn btn--solid" disabled={!toInvite} onClick={send}>
-            Enviar invitaciones{toInvite ? ` (${toInvite})` : ""}
+          <button type="button" className="btn btn--solid" disabled={!toInvite || sending} onClick={send}>
+            {sending ? "Enviando…" : `Enviar invitaciones${toInvite ? ` (${toInvite})` : ""}`}
           </button>
         </div>
 
+        {mail && (
+          <span className="form-error" role="alert">
+            {mail}
+          </span>
+        )}
+
         {links.length > 0 && (
           <div className="invite-links">
-            <strong>En la demo no se envían correos.</strong>
-            <span className="hint">Este es el enlace que recibiría cada persona: ábrelo para simular el registro.</span>
+            <strong>Enlaces de registro</strong>
+            <span className="hint">El enlace personal de cada correo, por si necesitas compartirlo a mano.</span>
             {links.map((l) => {
-              const url = `${location.origin}${webUrl(`/portal/registro?token=${l.token}`)}`;
+              // webUrl ya puede venir con dominio (NEXT_PUBLIC_WEB_URL): solo se completa si es relativa
+              const url = new URL(webUrl(`/portal/registro?token=${l.token}`), location.origin).href;
               return (
                 <div key={l.token} className="invite-links__row">
                   <span>{l.email}</span>
@@ -131,12 +156,12 @@ function MemberRow({
   member,
   coupleId,
   flash,
-  onLink,
+  onResend,
 }: {
   member: Member;
   coupleId: string;
   flash: (m: string) => void;
-  onLink: (l: InviteLink) => void;
+  onResend: () => void;
 }) {
   const [email, setEmail] = useState(member.email);
   const [error, setError] = useState("");
@@ -164,7 +189,7 @@ function MemberRow({
       </div>
       <div className="member__actions">
         {(member.status === "invited" || member.status === "expired") && (
-          <button type="button" className="link-btn" onClick={async () => onLink(await repo.resendInvite(member.id))}>
+          <button type="button" className="link-btn" onClick={onResend}>
             Reenviar
           </button>
         )}

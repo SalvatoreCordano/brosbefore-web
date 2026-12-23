@@ -5,7 +5,7 @@
 // Cuando eso sea un problema, refrescar `load()` antes de cada escritura o usar Realtime.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Couple, Db, Member, PresentationContent, Testimonial } from "./types";
-import { DbRepo, now, uid, type NewFile, type Session } from "./repo";
+import { DbRepo, now, uid, type InviteLink, type NewFile, type Session } from "./repo";
 import { MockStorage, mediaUrls, setStorage, storage } from "./storage";
 import { R2Storage } from "./r2-storage";
 
@@ -123,6 +123,10 @@ export class SupabaseRepo extends DbRepo {
       this.sessionCache = null;
       if (!first || id) this.emit();
     });
+  }
+
+  async emailInvites(names: string, links: InviteLink[]) {
+    return this.r2 ? this.r2.invite(names, links) : null;
   }
 
   // ---------- lectura ----------

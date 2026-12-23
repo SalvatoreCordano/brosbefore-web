@@ -1,4 +1,4 @@
-// Worker de archivos. Dos buckets de R2:
+// Worker de archivos (y del correo de invitación). Dos buckets de R2:
 //  PRIVATE: originales (o/<id>) y versiones ligeras (p/<id>). Solo se leen con un enlace firmado.
 //  PUBLIC:  copias ligeras de las fotos elegidas para la web (p/<id>) y recursos públicos (a/<id>);
 //           se sirven directo desde el dominio del bucket, sin pasar por este Worker.
@@ -11,6 +11,9 @@ export interface Env {
   SIGNING_SECRET: string;
   ALLOWED_ORIGINS: string;
   CAP_BYTES: string;
+  WEB_URL: string;
+  MAIL_FROM: string;
+  RESEND_API_KEY?: string;
 }
 
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
@@ -66,6 +69,19 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 
     // todo lo demás es solo del admin
     if (!(await rpc<boolean>(env, "is_admin", token, {}))) return reply({ error: "Solo el administrador." }, 403);
+
+    if (url.pathname === "/invite" && req.method === "POST") {
+      if (!env.RESEND_API_KEY) return reply({ error: "El correo no está configurado (falta RESEND_API_KEY)." }, 503);
+      const { names, invites } = (await req.json()) as { names?: unknown; invites?: { email?: unknown; token?: unknown }[] };
+      const valid = (i: { email?: unknown; token?: unknown }) =>
+        typeof i?.email === "string" && /^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(i.email) && typeof i.token === "string" && new RegExp(`^${ID}$`).test(i.token);
+      if (typeof names !== "string" || !Array.isArray(invites) || !invites.length || invites.length > 20 || !invites.every(valid))
+        return reply({ error: "Invitación no válida." }, 400);
+      const failed: string[] = [];
+      for (const { email, token } of invites as { email: string; token: string }[])
+        if (!(await sendInvite(env, email, names, token))) failed.push(email);
+      return reply({ failed });
+    }
 
     const m = url.pathname.match(new RegExp(`^/(u/o|u/p|u/a|m|pub)/(${ID})(/done)?$`));
     if (url.pathname === "/rm" && req.method === "POST") {
@@ -138,6 +154,35 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     return reply({ error: "No existe." }, 404);
   } catch (e) {
     return reply({ error: e instanceof Error ? e.message : "Error." }, e instanceof HttpError ? e.status : 500);
+  }
+}
+
+/** Correo de invitación por Resend. El enlace lo arma el Worker: quien llama no elige a dónde apunta. */
+async function sendInvite(env: Env, to: string, names: string, token: string) {
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: env.MAIL_FROM,
+        to: [to],
+        subject: "Su historia en brosbefore",
+        text: `Hola, ${names}:
+
+Ya tienen acceso a su historia en brosbefore. Creen su cuenta (nombre y contraseña) desde este enlace:
+
+${env.WEB_URL}/portal/registro?token=${token}
+
+El enlace es personal, sirve una sola vez y vence en 14 días.
+
+brosbefore`,
+      }),
+    });
+    if (!res.ok) console.error("Resend", res.status, await res.text());
+    return res.ok;
+  } catch (e) {
+    console.error("Resend", e);
+    return false;
   }
 }
 
