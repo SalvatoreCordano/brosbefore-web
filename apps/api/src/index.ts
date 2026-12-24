@@ -10,7 +10,6 @@ export interface Env {
   SUPABASE_ANON_KEY: string;
   SIGNING_SECRET: string;
   ALLOWED_ORIGINS: string;
-  CAP_BYTES: string;
   WEB_URL: string;
   MAIL_FROM: string;
   RESEND_API_KEY?: string;
@@ -20,7 +19,6 @@ const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const KEY = new RegExp(`^(o|p|a)/(${ID})$`);
 const SIGN_TTL = 2 * 3600; // segundos; el cliente renueva antes
 const MAX_BODY = 95_000_000; // el plan gratis de Workers rechaza cuerpos de más de 100 MB
-const OVERHEAD = 1.1; // las versiones ligeras y copias públicas no se miden: margen sobre el total
 
 const text = (s: string, status: number, h: HeadersInit = {}) => new Response(s, { status, headers: h });
 
@@ -103,7 +101,6 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 
     if (route.startsWith("u/") && req.method === "PUT") {
       if (!req.body || size > MAX_BODY) return reply({ error: "Archivo demasiado grande para una sola subida." }, 413);
-      if (route !== "u/a" && !(await hasRoom(env, token, size))) return reply({ error: "Se llegó al tope de almacenamiento." }, 507);
       const pub = route === "u/a";
       const key = `${route === "u/o" ? "o" : route === "u/p" ? "p" : "a"}/${id}`;
       await (pub ? env.PUBLIC : env.PRIVATE).put(key, req.body, {
@@ -116,7 +113,6 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       const key = `o/${id}`;
       const uploadId = url.searchParams.get("u") ?? "";
       if (req.method === "POST" && !done) {
-        if (!(await hasRoom(env, token, size))) return reply({ error: "Se llegó al tope de almacenamiento." }, 507);
         const up = await env.PRIVATE.createMultipartUpload(key, { httpMetadata: { contentType: type } });
         return reply({ uploadId: up.uploadId });
       }
@@ -202,11 +198,6 @@ async function rpc<T>(env: Env, fn: string, token: string, args: object): Promis
   if (res.status === 401 || res.status === 403) throw new HttpError("Sesión no válida.", 401);
   if (!res.ok) throw new HttpError("No se pudo consultar permisos.", 502);
   return (await res.json()) as T;
-}
-
-async function hasRoom(env: Env, token: string, incoming: number) {
-  const used = Number(await rpc<number>(env, "storage_used_bytes", token, {})) || 0;
-  return used * OVERHEAD + incoming <= Number(env.CAP_BYTES);
 }
 
 // ---- enlaces firmados: HMAC(llave + expiración) con un secreto que solo conoce el Worker ----
