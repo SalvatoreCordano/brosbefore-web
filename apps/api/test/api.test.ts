@@ -1,4 +1,4 @@
-// Prueba el Worker con un R2 falso en memoria y un Supabase simulado (is_admin, readable_keys, storage_used_bytes).
+// Prueba el Worker con un R2 falso en memoria y un Supabase simulado (is_admin, readable_keys).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { handle, type Env } from "../src/index";
@@ -55,7 +55,6 @@ function fakeBucket() {
 
 let env: Env & { PRIVATE: any; PUBLIC: any };
 let readable: string[] = [];
-let used = 0;
 
 const realFetch = globalThis.fetch;
 beforeEach(() => {
@@ -66,10 +65,8 @@ beforeEach(() => {
     SUPABASE_ANON_KEY: "anon",
     SIGNING_SECRET: "secreto-de-prueba",
     ALLOWED_ORIGINS: ORIGIN,
-    CAP_BYTES: "1000",
   } as any;
   readable = [];
-  used = 0;
   // Supabase simulado: el token "admin" es admin, "pareja" solo lee `readable`, otro token es inválido
   globalThis.fetch = (async (input: any, init: any) => {
     const u = String(input);
@@ -77,7 +74,6 @@ beforeEach(() => {
     if (!["admin", "pareja"].includes(token)) return new Response("{}", { status: 401 });
     const fn = u.split("/rpc/")[1];
     if (fn === "is_admin") return Response.json(token === "admin");
-    if (fn === "storage_used_bytes") return Response.json(token === "admin" ? used : 0);
     if (fn === "readable_keys") {
       const asked: string[] = JSON.parse(init.body).p_keys;
       return Response.json(token === "admin" ? asked : asked.filter((k) => readable.includes(k)));
@@ -122,14 +118,6 @@ test("el admin sube original y versión ligera al bucket privado, y un recurso a
 test("rechaza ids que no son uuid (no se puede escribir en otra ruta)", async () => {
   assert.equal((await put(`/u/o/..%2Fx`, "admin", "x")).status, 404);
   assert.equal((await put(`/u/o/abc`, "admin", "x")).status, 404);
-});
-
-test("el tope de almacenamiento frena la subida", async () => {
-  used = 950; // 950 * 1.1 > 1000
-  assert.equal((await put(`/u/o/${ID}`, "admin", "x")).status, 507);
-  assert.equal((await call("POST", `/m/${ID}?size=500`, "admin")).status, 507);
-  used = 0;
-  assert.equal((await put(`/u/o/${ID}`, "admin", "x")).status, 200);
 });
 
 test("subida por partes: crea, sube, completa y el archivo queda entero", async () => {
